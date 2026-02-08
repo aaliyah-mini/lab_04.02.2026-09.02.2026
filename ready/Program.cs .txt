@@ -1,0 +1,1693 @@
+
+using Npgsql;
+using System;
+using System.Data.Common;
+using System.Diagnostics;
+using System.Transactions;
+using static System.Runtime.InteropServices.JavaScript.JSType;
+
+
+class Program
+{
+    static void Main(string[] args)
+    {        
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+
+        string connectionString = "Host=localhost;Port=5432;Username=postgres;" +
+            "Password=1234;Database=postgres";
+
+        //string connectionString = "Host=localhost;Port=5432;Username=postgres;Password=Asdf=1234Asdf=1234;Database=postgres";
+
+        CreateTables_Categories(connectionString);
+        CreateTables_Products(connectionString);
+        CreateTables_Warehouses(connectionString);
+        CreateTables_Warehouses_stocks(connectionString);
+
+
+        CreateIndexes_Categories(connectionString);
+        CreateIndexes_Products(connectionString);
+        CreateIndexes_Warehouses(connectionString);
+        CreateIndexes_Warehouses_stocks(connectionString);
+
+
+        CreateProcedure_create_category(connectionString); // ++
+        CreateProcedure_update_category_name(connectionString); // ++
+
+        CreateProcedure_add_product(connectionString); // ++
+        CreateProcedure_update_product_price(connectionString); // ++
+
+        CreateProcedure_create_warehouse(connectionString); //  ++
+
+        CreateProcedure_add_warehouse_stock(connectionString); // ++
+        CreateProcedure_update_warehouse_stock(connectionString); // ++
+
+        CreateFunction_get_warehouse_by_id(connectionString); // ++
+
+        CreateFunction_get_products_info(connectionString); // ++
+
+
+
+        CreateFunction_get_inventory_report_formatted(connectionString); // ++
+
+        CreateFunction_get_inventory_report(connectionString);  // вариант Ильгама // ++
+
+
+
+        // создание категорий товаров
+        Call_create_category_procedure(connectionString);
+
+        // создание подкатегорий товаров
+        Call_create_category_second_procedure(connectionString);
+
+        // переименование категорий
+        Call_update_category_name_procedure(connectionString);
+
+
+
+        // добавление товара
+        Call_add_product_procedure(connectionString);
+
+        // обновление цены товара
+        Call_update_product_price_procedure(connectionString);
+
+
+
+        // создание склада
+        Call_create_warehouse_procedure(connectionString);
+
+
+
+        // добавление остатков товаров на склад
+        Call_add_warehouse_stock_procedure(connectionString);
+
+        // обновление остатков товара на складе
+        Call_update_warehouse_stock_procedure(connectionString);
+
+
+
+        // просмотр данных о складе по ID
+        Call_get_warehouse_by_id_function(connectionString);
+
+
+
+        // просмотр данных о товарах
+        Call_get_products_info_function(connectionString);
+
+
+
+        // получение отформатированного отчета по складским остаткам 
+        Call_get_inventory_report_formatted_function(connectionString);
+
+        Console.WriteLine("\n\n\n");
+
+        // получение отчета по складским остаткам // (вариант Ильгама)
+        Call_get_inventory_report_function(connectionString);
+
+    }
+
+
+
+
+    //---------------------------------------
+
+
+    // 1 таблица Categories
+    static void CreateTables_Categories(string connectionString)
+    {
+        Console.WriteLine("Создание таблицы Categories");
+
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        // 1 вариант
+        // создание таблицы categories
+        string createCategoriesTable = @"
+        CREATE TABLE IF NOT EXISTS Categories_666 (
+            id SERIAL PRIMARY KEY,
+            name VARCHAR(255) NOT NULL UNIQUE,
+            parent_id INTEGER,
+            CONSTRAINT fk_categories_parent FOREIGN KEY (parent_id) REFERENCES Categories_666(id) ON DELETE SET NULL
+        );";
+
+
+        ////2 вариант
+        ////создание таблицы categories -удалила UNIQUE в столбце name  // т.к. потом создаю индекс
+        //string createCategoriesTable = @"
+        //CREATE TABLE IF NOT EXISTS Categories_666 (
+        //    id SERIAL PRIMARY KEY,
+        //    name VARCHAR(255) NOT NULL,
+        //    parent_id INTEGER,
+        //    CONSTRAINT fk_categories_parent FOREIGN KEY (parent_id) REFERENCES Categories_666(id) ON DELETE SET NULL
+        //);";
+
+        using (var command = new NpgsqlCommand(createCategoriesTable, connection))
+        {
+            command.ExecuteNonQuery();
+            Console.WriteLine("Таблица Сategories_666 создана!");
+        }
+
+        connection.Close();
+    }
+
+
+    // 2 таблица Products
+    static void CreateTables_Products(string connectionString)
+    {
+        Console.WriteLine("Создание таблицы Products");
+
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        // 1 вариант
+        // создание таблицы products
+        string createProductsTable = @"
+        CREATE TABLE IF NOT EXISTS Products_666 (
+            id SERIAL PRIMARY KEY,
+            sku VARCHAR(50) NOT NULL,
+            name VARCHAR(255) NOT NULL,
+            description TEXT,
+            category_id INTEGER,
+            category_name VARCHAR(255),
+            unit_price DECIMAL(10,2),
+            weight DECIMAL(8,3),
+            dimensions VARCHAR(50),
+            is_active BOOLEAN DEFAULT TRUE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            CONSTRAINT fk_products_category FOREIGN KEY (category_id) REFERENCES Categories_666(id) ON DELETE SET NULL,
+            CONSTRAINT products_sku_unique UNIQUE (sku)
+        );";
+
+
+        //// 2 вариант
+        //// создание таблицы products - удалила UNIQUE в столбце sku
+        //string createProductsTable = @"
+        //CREATE TABLE IF NOT EXISTS Products_666 (
+        //    id SERIAL PRIMARY KEY,
+        //    sku VARCHAR(50) NOT NULL,
+        //    name VARCHAR(255) NOT NULL,
+        //    description TEXT,
+        //    category_id INTEGER,
+        //    category_name VARCHAR(255),
+        //    unit_price DECIMAL(10,2),
+        //    weight DECIMAL(8,3),
+        //    dimensions VARCHAR(50),
+        //    is_active BOOLEAN DEFAULT TRUE,
+        //    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        //    CONSTRAINT fk_products_category FOREIGN KEY (category_id) REFERENCES Categories_666(id) ON DELETE SET NULL
+        //);";
+
+        using (var command = new NpgsqlCommand(createProductsTable, connection))
+        {
+            command.ExecuteNonQuery();
+            Console.WriteLine("Таблица Products_666 создана!");
+        }
+
+        connection.Close();
+    }
+
+
+    // 3 таблица Warehouses
+    static void CreateTables_Warehouses(string connectionString)
+    {
+        Console.WriteLine("Создание таблицы Warehouses");
+
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        // 1 вариант
+        // создание таблицы warehouses
+        string createWarehousesTable = @"
+        CREATE TABLE IF NOT EXISTS Warehouses_666 (
+            id SERIAL PRIMARY KEY,
+            code VARCHAR(20) NOT NULL,
+            name VARCHAR(255) NOT NULL,
+            address TEXT,
+            is_active BOOLEAN DEFAULT TRUE,
+            CONSTRAINT warehouses_code_unique UNIQUE (code)
+        );";
+
+
+        //// 2 вариант
+        //// создание таблицы warehouses - удалила UNIQUE в столбце code
+        //string createWarehousesTable = @"
+        //CREATE TABLE IF NOT EXISTS Warehouses_666 (
+        //    id SERIAL PRIMARY KEY,
+        //    code VARCHAR(20) NOT NULL,
+        //    name VARCHAR(255) NOT NULL,
+        //    address TEXT,
+        //    is_active BOOLEAN DEFAULT TRUE
+        //);";
+
+
+        using (var command = new NpgsqlCommand(createWarehousesTable, connection))
+        {
+            command.ExecuteNonQuery();
+            Console.WriteLine("Таблица Warehouses_666 создана!");
+        }
+
+        connection.Close();
+    }
+
+
+    // 4 таблица Warehouses_stocks
+    static void CreateTables_Warehouses_stocks(string connectionString)
+    {
+        Console.WriteLine("Создание таблицы Warehouses_stocks");
+
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        // 1 вариант
+        // создание таблицы warehouse_stocks
+        string createWarehouseStocksTable = @"
+        CREATE TABLE IF NOT EXISTS Warehouse_stocks_666 (
+            id SERIAL PRIMARY KEY,
+            warehouse_id INTEGER NOT NULL,
+            product_id INTEGER NOT NULL,
+            quantity INTEGER NOT NULL DEFAULT 0,
+            reserved_quantity INTEGER DEFAULT 0,
+            last_restocked TIMESTAMP,
+            CONSTRAINT fk_warehouse_stocks_warehouse FOREIGN KEY (warehouse_id) REFERENCES Warehouses_666(id) ON DELETE CASCADE,
+            CONSTRAINT fk_warehouse_stocks_product FOREIGN KEY (product_id) REFERENCES Products_666(id) ON DELETE CASCADE,
+            CONSTRAINT warehouse_stocks_unique_idx UNIQUE (warehouse_id, product_id)
+        );";
+
+
+        //// 2 вариант
+        //// создание таблицы warehouse_stocks - удалила UNIQUE CONSTRAINT (warehouse_id, product_id)
+        //string createWarehouseStocksTable = @"
+        //CREATE TABLE IF NOT EXISTS Warehouse_stocks_666 (
+        //    id SERIAL PRIMARY KEY,
+        //    warehouse_id INTEGER NOT NULL,
+        //    product_id INTEGER NOT NULL,
+        //    quantity INTEGER NOT NULL DEFAULT 0,
+        //    reserved_quantity INTEGER DEFAULT 0,
+        //    last_restocked TIMESTAMP,
+        //    CONSTRAINT fk_warehouse_stocks_warehouse FOREIGN KEY (warehouse_id) REFERENCES Warehouses_666(id) ON DELETE CASCADE,
+        //    CONSTRAINT fk_warehouse_stocks_product FOREIGN KEY (product_id) REFERENCES Products_666(id) ON DELETE CASCADE
+        //);";
+
+        using (var command = new NpgsqlCommand(createWarehouseStocksTable, connection))
+        {
+            command.ExecuteNonQuery();
+            Console.WriteLine("Таблица Warehouse_stocks_666 создана!");
+        }
+
+        connection.Close();
+    }
+
+
+    //---------------------------------------
+
+
+    // 1 индексы для таблицы Categories
+    static void CreateIndexes_Categories(string connectionString)
+    {
+        Console.WriteLine("\nСоздание индексов для таблицы Categories");
+
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        // индексы для categories
+        string[] categoriesIndexes = {
+            "CREATE UNIQUE INDEX IF NOT EXISTS categories_name_unique_idx ON Categories_666(name);",
+            "CREATE INDEX IF NOT EXISTS categories_parent_id_idx ON Categories_666(parent_id);"
+        };
+        // индекс categories_parent_id_idx не будет создаваться, так как при создании таблицы указала Categories_666:
+        // CONSTRAINT fk_categories_parent FOREIGN KEY (parent_id) REFERENCES Categories_666(id) ON DELETE SET NULL
+
+
+        //// индексы для categories
+        //string[] categoriesIndexes = {
+        //    "CREATE UNIQUE INDEX categories_name_unique_idx ON Categories_666(name);",
+        //    "CREATE INDEX categories_parent_id_idx ON Categories_666(parent_id);"
+        //};
+
+        foreach (var indexSql in categoriesIndexes)
+        {
+            using var command = new NpgsqlCommand(indexSql, connection);
+            command.ExecuteNonQuery();
+        }
+        Console.WriteLine("Индексы для таблицы Categories_666 созданы!");
+
+        connection.Close();
+    }
+
+
+    // 2 индексы для таблицы Products
+    static void CreateIndexes_Products(string connectionString)
+    {
+        Console.WriteLine("\nСоздание индексов для таблицы Products");
+
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        // индексы для products
+        string[] productsIndexes = {
+            "CREATE UNIQUE INDEX IF NOT EXISTS products_sku_unique_idx ON Products_666(sku);",
+            "CREATE INDEX IF NOT EXISTS products_category_id_idx ON Products_666(category_id);",
+            "CREATE INDEX IF NOT EXISTS products_name_idx ON Products_666(name);",
+            "CREATE INDEX IF NOT EXISTS products_is_active_idx ON Products_666(is_active);"
+        };
+
+        //// индексы для products
+        //string[] productsIndexes = {
+        //    "CREATE UNIQUE INDEX products_sku_unique_idx ON Products_666(sku);",
+        //    "CREATE INDEX products_category_id_idx ON Products_666(category_id);",
+        //    "CREATE INDEX products_name_idx ON Products_666(name);",
+        //    "CREATE INDEX products_is_active_idx ON Products_666(is_active);"
+        //};
+
+        foreach (var indexSql in productsIndexes)
+        {
+            using var command = new NpgsqlCommand(indexSql, connection);
+            command.ExecuteNonQuery();
+        }
+        Console.WriteLine("Индексы для таблицы Products_666 созданы!");
+
+        connection.Close();
+    }
+
+
+    // 3 индексы для таблицы Warehouses
+    static void CreateIndexes_Warehouses(string connectionString)
+    {
+        Console.WriteLine("\nСоздание индексов для таблицы Warehouses");
+
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        // индексы для warehouses
+        string[] warehousesIndexes = {
+            "CREATE UNIQUE INDEX IF NOT EXISTS warehouses_code_unique_idx ON Warehouses_666(code);"
+        };
+
+        //// индексы для warehouses
+        //string[] warehousesIndexes = {
+        //    "CREATE UNIQUE INDEX warehouses_code_unique_idx ON Warehouses_666(code);"
+        //};
+
+        foreach (var indexSql in warehousesIndexes)
+        {
+            using var command = new NpgsqlCommand(indexSql, connection);
+            command.ExecuteNonQuery();
+        }
+        Console.WriteLine("Индексы для таблицы Warehouses_666 созданы!");
+
+        connection.Close();
+    }
+
+
+    // 4 индексы для таблицы Warehouses_stocks
+    static void CreateIndexes_Warehouses_stocks(string connectionString)
+    {
+        Console.WriteLine("\nСоздание индексов для таблицы Warehouses_stocks");
+
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        // индексы для warehouse_stocks
+        string[] warehouseStocksIndexes = {
+            "CREATE UNIQUE INDEX IF NOT EXISTS warehouse_stocks_warehouse_product_unique_idx ON Warehouse_stocks_666(warehouse_id, product_id);",
+            "CREATE INDEX IF NOT EXISTS warehouse_stocks_product_id_idx ON Warehouse_stocks_666(product_id);",
+            "CREATE INDEX IF NOT EXISTS warehouse_stocks_warehouse_id_idx ON Warehouse_stocks_666(warehouse_id);",
+            "CREATE INDEX IF NOT EXISTS warehouse_stocks_quantity_idx ON Warehouse_stocks_666(quantity);"
+        };
+
+        //// индексы для warehouse_stocks
+        //string[] warehouseStocksIndexes = {
+        //    "CREATE UNIQUE INDEX warehouse_stocks_warehouse_product_unique_idx ON Warehouse_stocks_666(warehouse_id, product_id);",
+        //    "CREATE INDEX warehouse_stocks_product_id_idx ON Warehouse_stocks_666(product_id);",
+        //    "CREATE INDEX warehouse_stocks_warehouse_id_idx ON Warehouse_stocks_666(warehouse_id);",
+        //    "CREATE INDEX warehouse_stocks_quantity_idx ON Warehouse_stocks_666(quantity);"
+        //};
+
+        foreach (var indexSql in warehouseStocksIndexes)
+        {
+            using var command = new NpgsqlCommand(indexSql, connection);
+            command.ExecuteNonQuery();
+        }
+        Console.WriteLine("Индексы для таблицы Warehouse_stocks_666 созданы!");
+
+        connection.Close();
+    }
+
+
+    //---------------------------------------
+
+
+    // 1. Процедуры для таблицы Categories_666
+
+    // 1.1 процедура создании категории create_category
+
+    static void CreateProcedure_create_category(string connectionString)
+    {
+        Console.WriteLine("\nСоздание процедуры create_category");
+
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        // процедура создания новой категории
+        string createCategoryProc = @"
+        CREATE OR REPLACE PROCEDURE create_category(
+            p_name VARCHAR,
+            p_parent_id INTEGER DEFAULT NULL
+        )
+        LANGUAGE plpgsql
+        AS $$
+        BEGIN
+            INSERT INTO Categories_666 (name, parent_id)
+            VALUES (p_name, p_parent_id)
+            ON CONFLICT (name) DO NOTHING;
+        END;
+        $$;";
+
+        using (var command = new NpgsqlCommand(createCategoryProc, connection))
+        {
+            command.ExecuteNonQuery();
+            Console.WriteLine("Процедура create_category создана!");
+        }
+
+        connection.Close();
+    }
+
+    // 1.2 процедура редактирования наименования категории update_category_name
+
+    static void CreateProcedure_update_category_name(string connectionString)
+    {
+        Console.WriteLine("\nСоздание процедуры update_category_name");
+
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        // процедура редактирования названия категории
+        string updateCategoryNameProc = @"
+        CREATE OR REPLACE PROCEDURE update_category_name(
+            p_id INTEGER,
+            p_new_name VARCHAR
+        )
+        LANGUAGE plpgsql
+        AS $$
+        BEGIN
+            UPDATE Categories_666
+            SET name = p_new_name
+            WHERE id = p_id;
+            
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'Категория с ID % не найдена', p_id;
+            END IF;
+        END;
+        $$;";
+
+        using (var command = new NpgsqlCommand(updateCategoryNameProc, connection))
+        {
+            command.ExecuteNonQuery();
+            Console.WriteLine("Процедура update_category_name создана!");
+        }
+
+        connection.Close();
+    }
+
+
+    // 2. Процедуры для таблицы Products_666
+
+    // 2.1 процедура добавления нового товара add_product
+
+    static void CreateProcedure_add_product(string connectionString)
+    {
+        Console.WriteLine("\nСоздание процедуры add_product");
+
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        // процедура добавления нового товара
+        string addProductProc = @"
+        CREATE OR REPLACE PROCEDURE add_product(
+            p_sku VARCHAR,
+            p_name VARCHAR,
+            p_description TEXT,
+            p_category_id INTEGER,
+            p_unit_price DECIMAL,
+            p_weight DECIMAL,
+            p_dimensions VARCHAR
+        )
+        LANGUAGE plpgsql
+        AS $$
+        DECLARE
+            v_category_name VARCHAR;
+        BEGIN
+            -- Если категория существует, получаем её имя
+            SELECT name INTO v_category_name
+            FROM Categories_666
+            WHERE id = p_category_id;
+            
+            IF v_category_name IS NULL THEN
+                RAISE EXCEPTION 'Категория с ID % не существует', p_category_id;
+            END IF;
+            
+            INSERT INTO Products_666 (
+                sku, name, description, category_id, category_name,
+                unit_price, weight, dimensions
+            ) VALUES (
+                p_sku, p_name, p_description, p_category_id, v_category_name,
+                p_unit_price, p_weight, p_dimensions
+            )
+            ON CONFLICT (sku) DO UPDATE
+            SET name = EXCLUDED.name,
+                description = EXCLUDED.description,
+                category_id = EXCLUDED.category_id,
+                category_name = EXCLUDED.category_name,
+                unit_price = EXCLUDED.unit_price,
+                weight = EXCLUDED.weight,
+                dimensions = EXCLUDED.dimensions;
+        END;
+        $$;";
+
+        using (var command = new NpgsqlCommand(addProductProc, connection))
+        {
+            command.ExecuteNonQuery();
+            Console.WriteLine("Процедура add_product создана!");
+        }
+
+        connection.Close();
+    }
+
+    // 2.2 процедура обновления цены товара update_product_price
+
+    static void CreateProcedure_update_product_price(string connectionString)
+    {
+        Console.WriteLine("\nСоздание процедуры update_product_price");
+
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();               
+
+        // процедура обновления цены товара
+        string updateProductPriceProc = @"
+        CREATE OR REPLACE PROCEDURE update_product_price(
+            p_id INTEGER,
+            p_new_price DECIMAL
+        )
+        LANGUAGE plpgsql
+        AS $$
+        BEGIN
+            UPDATE Products_666
+            SET unit_price = p_new_price
+            WHERE id = p_id;
+            
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'Товар с ID % не найден', p_id;
+            END IF;
+        END;
+        $$;";
+
+        using (var command = new NpgsqlCommand(updateProductPriceProc, connection))
+        {
+            command.ExecuteNonQuery();
+            Console.WriteLine("Процедура update_product_price создана!");
+        }
+
+        connection.Close();
+    }
+
+
+    // 3. Процедуры для таблицы Warehouses_666
+
+    // 3.1 процедура создания склада create_warehouse
+
+    static void CreateProcedure_create_warehouse(string connectionString)
+    {
+        Console.WriteLine("\nСоздание процедуры create_warehouse");
+
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        // процедура создания склада
+        string createWarehouseProc = @"
+        CREATE OR REPLACE PROCEDURE create_warehouse(
+            p_code VARCHAR,
+            p_name VARCHAR,
+            p_address TEXT
+        )
+        LANGUAGE plpgsql
+        AS $$
+        BEGIN
+            INSERT INTO Warehouses_666 (code, name, address)
+            VALUES (p_code, p_name, p_address)
+            ON CONFLICT (code) DO NOTHING;
+        END;
+        $$;";
+
+        using (var command = new NpgsqlCommand(createWarehouseProc, connection))
+        {
+            command.ExecuteNonQuery();
+            Console.WriteLine("Процедура create_warehouse создана!");
+        }
+
+        connection.Close();
+    }
+
+
+    // 4. Процедуры для таблицы Warehouse_stocks_666
+
+    // 4.1 процедура добавления остатков товара на складе add_warehouse_stock
+
+    static void CreateProcedure_add_warehouse_stock(string connectionString)
+    {
+        Console.WriteLine("\nСоздание процедуры add_warehouse_stock");
+
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        // процедура добавления остатков товара на складе
+        string addWarehouseStockProc = @"
+        CREATE OR REPLACE PROCEDURE add_warehouse_stock(
+            p_warehouse_code VARCHAR,
+            p_sku VARCHAR,
+            p_quantity INTEGER,
+            p_reserved_quantity INTEGER DEFAULT 0
+        )
+        LANGUAGE plpgsql
+        AS $$
+        DECLARE
+            v_warehouse_id INTEGER;
+            v_product_id INTEGER;
+        BEGIN
+            -- Получаем ID склада по коду
+            SELECT id INTO v_warehouse_id
+            FROM Warehouses_666
+            WHERE code = p_warehouse_code;
+            
+            IF v_warehouse_id IS NULL THEN
+                -- Если склада нет — создаём с минимальным набором данных
+                INSERT INTO Warehouses_666 (code, name, is_active)
+                VALUES (p_warehouse_code, p_warehouse_code, TRUE)
+                RETURNING id INTO v_warehouse_id;
+            END IF;
+            
+            -- Получаем ID товара по SKU
+            SELECT id INTO v_product_id
+            FROM Products_666
+            WHERE sku = p_sku;
+            
+            IF v_product_id IS NULL THEN
+                -- Если товара нет — создаём (минимальные обязательные поля)
+                INSERT INTO Products_666 (sku, name, is_active)
+                VALUES (p_sku, p_sku, TRUE)
+                RETURNING id INTO v_product_id;
+            END IF;
+            
+            -- Добавляем/обновляем остаток на складе
+            INSERT INTO Warehouse_stocks_666 (warehouse_id, product_id, quantity, reserved_quantity, last_restocked)
+            VALUES (v_warehouse_id, v_product_id, p_quantity, p_reserved_quantity, CURRENT_TIMESTAMP)
+            ON CONFLICT (warehouse_id, product_id) DO UPDATE
+            SET quantity = EXCLUDED.quantity,
+                reserved_quantity = EXCLUDED.reserved_quantity,
+                last_restocked = CURRENT_TIMESTAMP;
+        END;
+        $$;";
+
+        using (var command = new NpgsqlCommand(addWarehouseStockProc, connection))
+        {
+            command.ExecuteNonQuery();
+            Console.WriteLine("Процедура add_warehouse_stock создана!");
+        }
+
+        connection.Close();
+    }
+
+    // 4.2 процедура обновления остатков товара на складе update_warehouse_stock
+
+    static void CreateProcedure_update_warehouse_stock(string connectionString)
+    {
+        Console.WriteLine("\nСоздание процедуры update_warehouse_stock");
+
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        // процедура обновления остатков товара на складе
+        string updateWarehouseStockProc = @"
+        CREATE OR REPLACE PROCEDURE update_warehouse_stock(
+            p_warehouse_code VARCHAR,
+            p_sku VARCHAR,
+            p_quantity INTEGER,
+            p_reserved_quantity INTEGER DEFAULT 0
+        )
+        LANGUAGE plpgsql
+        AS $$
+        DECLARE
+            v_warehouse_id INTEGER;
+            v_product_id INTEGER;
+        BEGIN
+            -- Получаем ID склада
+            SELECT id INTO v_warehouse_id
+            FROM Warehouses_666
+            WHERE code = p_warehouse_code;
+            
+            IF v_warehouse_id IS NULL THEN
+                RAISE EXCEPTION 'Склад с кодом % не найден', p_warehouse_code;
+            END IF;
+            
+            -- Получаем ID товара
+            SELECT id INTO v_product_id
+            FROM Products_666
+            WHERE sku = p_sku;
+            
+            IF v_product_id IS NULL THEN
+                RAISE EXCEPTION 'Товар с SKU % не найден', p_sku;
+            END IF;
+            
+            -- Обновляем остаток
+            UPDATE Warehouse_stocks_666
+            SET quantity = p_quantity,
+                reserved_quantity = p_reserved_quantity,
+                last_restocked = CURRENT_TIMESTAMP
+            WHERE warehouse_id = v_warehouse_id
+                AND product_id = v_product_id;
+            
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'Запись об остатках для товара % на складе % не найдена', p_sku, p_warehouse_code;
+            END IF;
+        END;
+        $$;";
+
+        using (var command = new NpgsqlCommand(updateWarehouseStockProc, connection))
+        {
+            command.ExecuteNonQuery();
+            Console.WriteLine("Процедура update_warehouse_stock создана!");
+        }
+
+        connection.Close();
+    }
+
+
+    // 5. Функции для таблицы Warehouses_666
+
+    // 5.1 функция просмотра данных о складе по ID - get_warehouse_by_id
+
+    static void CreateFunction_get_warehouse_by_id(string connectionString)
+    {
+        Console.WriteLine("\nСоздание функции get_warehouse_by_id");
+
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        // функция просмотра данных о складе по ID
+        string getWarehouseByIdFunc = @"
+        CREATE OR REPLACE FUNCTION get_warehouse_by_id(p_id INTEGER)
+        RETURNS TABLE (
+            id INTEGER,
+            code VARCHAR,
+            name VARCHAR,
+            address TEXT,
+            is_active BOOLEAN
+        ) AS $$
+        BEGIN
+            RETURN QUERY
+            SELECT w.id, w.code, w.name, w.address, w.is_active
+            FROM Warehouses_666 w
+            WHERE w.id = p_id;
+        END;
+        $$ LANGUAGE plpgsql;";
+
+
+        using (var command = new NpgsqlCommand(getWarehouseByIdFunc, connection))
+        {
+            command.ExecuteNonQuery();
+            Console.WriteLine("Функция get_warehouse_by_id создана!");
+        }
+
+        connection.Close();
+    }
+
+
+    // 6. Функции для таблицы Products_666
+
+    // 6.1 функция просмотра данных о товарах - get_products_info
+
+    static void CreateFunction_get_products_info(string connectionString)
+    {
+        Console.WriteLine("\nСоздание функции get_products_info");
+
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        // функция просмотра данных о товарах
+        string getProductsInfoFunc = @"
+        CREATE OR REPLACE FUNCTION get_products_info()
+        RETURNS TABLE (
+            id INTEGER,
+            sku VARCHAR,
+            name VARCHAR,
+            description TEXT,
+            category_id INTEGER,
+            category_name VARCHAR,
+            unit_price DECIMAL,
+            weight DECIMAL,
+            dimensions VARCHAR,
+            is_active BOOLEAN,
+            created_at TIMESTAMP
+        ) AS $$
+        BEGIN
+            RETURN QUERY
+            SELECT
+                p.id,
+                p.sku,
+                p.name,
+                p.description,
+                p.category_id,
+                p.category_name,
+                p.unit_price,
+                p.weight,
+                p.dimensions,
+                p.is_active,
+                p.created_at
+            FROM Products_666 p
+            ORDER BY p.name;
+        END;
+        $$ LANGUAGE plpgsql;";
+
+
+        using (var command = new NpgsqlCommand(getProductsInfoFunc, connection))
+        {
+            command.ExecuteNonQuery();
+            Console.WriteLine("Функция get_products_info создана!");
+        }
+
+        connection.Close();
+    }
+
+
+
+    // 7. Функции для получения отчета - get_inventory_report_formatted - МОЙ ВАРИАНТ 
+
+    static void CreateFunction_get_inventory_report_formatted(string connectionString)
+    {
+        Console.WriteLine("\nСоздание функции get_inventory_report_formatted");
+
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        // функция get_inventory_report - МОЙ ВАРИАНТ 
+        string getInventoryReportFormattedFunc = @"
+        CREATE OR REPLACE FUNCTION get_inventory_report_formatted()
+        RETURNS TEXT AS $$
+        DECLARE
+            report TEXT := '';
+            row_data RECORD;
+            total_positions INTEGER := 0;
+            report_date TEXT;   -- при создании функции в pgAdmin нужно указать: current_date
+        BEGIN
+            -- Форматируем дату
+            report_date := TO_CHAR(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS');   -- при создании функции в pgAdmin нужно указать: current_date
+            
+            -- Заголовок
+            report := E'-= ОТЧЕТ ПО СКЛАДСКИМ ОСТАТКАМ =-\n' ||
+                      E'Дата генерации: ' || report_date || E'\n' ||   -- при создании функции в pgAdmin нужно указать: current_date
+                      E'===================================\n';
+            
+            -- Собираем данные
+            FOR row_data IN (
+                SELECT
+                    p.name AS товар,
+                    p.sku AS артикул,
+                    c.name AS категория,
+                    w.code AS склад,
+                    ws.quantity AS остаток,
+                    COALESCE(ws.reserved_quantity, 0) AS резерв,
+                    (ws.quantity - COALESCE(ws.reserved_quantity, 0)) AS доступно,
+                    p.unit_price AS цена,
+                    (ws.quantity * p.unit_price) AS стоимость
+                FROM Warehouse_stocks_666 ws
+                JOIN Products_666 p ON ws.product_id = p.id
+                JOIN Categories_666 c ON p.category_id = c.id
+                JOIN Warehouses_666 w ON ws.warehouse_id = w.id
+                WHERE p.is_active = TRUE
+                ORDER BY p.name, w.code
+            ) LOOP
+                report := report ||
+                    total_positions + 1 || E'.) ' || row_data.товар || E' (' || row_data.артикул || E')\n' ||
+                    E'   Категория: ' || row_data.категория || E'\n' ||
+                    E'   Склад: ' || row_data.склад || E'\n' ||
+                    E'   Остаток: ' || row_data.остаток || E' шт. (резерв: ' || row_data.резерв ||
+                    E' шт., доступно: ' || row_data.доступно || E' шт.)\n' ||
+                    E'   Цена: ' || TO_CHAR(row_data.цена, 'FM9999999990D00') || E' руб., ' ||
+                    E'Стоимость остатка: ' || TO_CHAR(row_data.стоимость, 'FM9999999990D00') || E' руб.\n' ||
+                    E'   ---\n';
+                total_positions := total_positions + 1;
+            END LOOP;
+            
+            -- Итого
+            report := report || E'Всего позиций в отчете: ' || total_positions;
+            
+            RETURN report;
+        END;
+        $$ LANGUAGE plpgsql;";
+
+
+        using (var command = new NpgsqlCommand(getInventoryReportFormattedFunc, connection))
+        {
+            command.ExecuteNonQuery();
+            Console.WriteLine("Функция get_inventory_report_formatted создана!");
+        }
+
+        connection.Close();
+    }
+
+
+
+
+    // Вариант Ильгама
+    // функции для получения отчета - get_inventory_report
+
+    static void CreateFunction_get_inventory_report(string connectionString)
+    {
+        Console.WriteLine("\nСоздание функции get_inventory_report");
+
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        // поменяла -- номер INTEGER  // на -- номер BIGINT  // т.к. в PostgreSQL функция ROW_NUMBER() возвращает тип bigint
+        // поэтому выходила ошибка при прозвоне данной функции
+
+        // функция get_inventory_report - Вариант Ильгама
+        string getInventoryReportFunc = @"
+        CREATE OR REPLACE FUNCTION get_inventory_report()
+        RETURNS TABLE (
+            номер BIGINT,   
+            товар VARCHAR,
+            артикул VARCHAR,
+            категория VARCHAR,
+            склад VARCHAR,
+            остаток INTEGER,
+            резерв INTEGER,
+            доступно INTEGER,
+            цена DECIMAL,
+            стоимость DECIMAL
+        ) AS $$
+        BEGIN
+            RETURN QUERY
+            SELECT
+                ROW_NUMBER() OVER (ORDER BY p.name, w.code) as номер,
+                p.name::VARCHAR as товар,
+                p.sku::VARCHAR as артикул,
+                c.name::VARCHAR as категория,
+                w.code::VARCHAR as склад,
+                ws.quantity::INTEGER as остаток,
+                COALESCE(ws.reserved_quantity, 0)::INTEGER as резерв,
+                (ws.quantity - COALESCE(ws.reserved_quantity, 0))::INTEGER as доступно,
+                p.unit_price::DECIMAL as цена,
+                (ws.quantity * p.unit_price)::DECIMAL as стоимость
+            FROM Warehouse_stocks_666 ws
+            JOIN Products_666 p ON ws.product_id = p.id
+            JOIN Categories_666 c ON p.category_id = c.id
+            JOIN Warehouses_666 w ON ws.warehouse_id = w.id
+            WHERE p.is_active = TRUE
+            ORDER BY p.name, w.code;
+        END;
+        $$ LANGUAGE plpgsql;";
+
+
+        using (var command = new NpgsqlCommand(getInventoryReportFunc, connection))
+        {
+            command.ExecuteNonQuery();
+            Console.WriteLine("Функция get_inventory_report создана!");
+        }
+
+        connection.Close();
+    }
+
+
+
+    //---------------------------------------
+
+
+    // 1) CALL create_category
+    static void Call_create_category_procedure(string connectionString)
+    {
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        string[] rootCategories = { "Электроника", "Бытовая техника", "Мебель", "Одежда" };
+                
+        using var transaction = connection.BeginTransaction();
+
+        var query = @"CALL create_category(@name);";
+
+        using var command = new NpgsqlCommand(query, connection, transaction);
+        
+        command.Parameters.Add("@name", NpgsqlTypes.NpgsqlDbType.Varchar);
+
+        var sw = Stopwatch.StartNew();
+
+        
+        foreach (var category in rootCategories)
+        {
+            command.Parameters["@name"].Value = category;
+            command.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+        sw.Stop();
+
+        Console.WriteLine($"Call create_categiry in table Category_666: {sw.ElapsedMilliseconds} мс");
+
+        connection.Close();
+    }
+
+
+    // 2) CALL create_category_second
+    static void Call_create_category_second_procedure(string connectionString)
+    {
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        string[] subCategories = { "Смартфоны", "Ноутбуки", "Планшеты", "Телевизоры" };
+
+        // получаю ID категории "Электроника"
+        int electronicsId = 0;
+
+        var query = @"SELECT id FROM Categories_666 WHERE name = 'Электроника';";
+
+        using var command = new NpgsqlCommand(query, connection);
+        
+        var result = command.ExecuteScalar();
+        if (result != null && result != DBNull.Value)
+        {
+            electronicsId = Convert.ToInt32(result);
+        }
+
+
+        if (electronicsId > 0)
+        {
+            // теперь создаю транзакцию для вставки
+            using var transaction = connection.BeginTransaction();
+
+            try
+            {
+                var querrry = @"CALL create_category(@name, @parent_id);";
+
+                using var cmd = new NpgsqlCommand(querrry,connection,transaction);
+
+                cmd.Parameters.Add("@name", NpgsqlTypes.NpgsqlDbType.Varchar);
+                cmd.Parameters.Add("@parent_id", NpgsqlTypes.NpgsqlDbType.Integer);
+
+                var sw = Stopwatch.StartNew();
+
+                foreach (var category in subCategories)
+                {
+                    cmd.Parameters["@name"].Value = category;
+                    cmd.Parameters["@parent_id"].Value = electronicsId;
+                    cmd.ExecuteNonQuery();
+                }
+
+                transaction.Commit();
+                sw.Stop();
+
+                Console.WriteLine($"Созданы подкатегории для Электроники!");
+                Console.WriteLine($"Call create_category_second in table Category_666: {sw.ElapsedMilliseconds} мс");
+            }
+            catch (Exception ex)
+            {
+                transaction.Rollback();
+                Console.WriteLine($"Ошибка при создании подкатегорий: {ex.Message}");
+                throw;
+            }
+        }
+        else
+        {
+            Console.WriteLine("Категория 'Электроника' не найдена!");
+        }
+
+        connection.Close();
+
+    }
+
+
+    // 3) CALL update_category_name
+    static void Call_update_category_name_procedure(string connectionString)
+    {
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        // получаю ID категории "Электроника"
+        int electronicsId = 0;
+
+        var query = @"SELECT id FROM Categories_666 WHERE name = 'Электроника';";
+
+        using var cmd = new NpgsqlCommand(query, connection);
+        var result = cmd.ExecuteScalar();
+        if (result != null && result != DBNull.Value) 
+        { 
+            electronicsId = Convert.ToInt32(result); 
+        }
+
+        if (electronicsId > 0)
+        {
+            var qwerrryyy = @"CALL update_category_name(@id, @new_name);";
+            using var command = new NpgsqlCommand(qwerrryyy, connection);
+            {
+                command.Parameters.AddWithValue("@id", electronicsId);
+                command.Parameters.AddWithValue("@new_name", "Электроника и гаджеты");
+                command.ExecuteNonQuery();
+                Console.WriteLine("Категория 'Электроника' переименована в 'Электроника и гаджеты'");
+            }
+        }
+        else
+        {
+            Console.WriteLine("Категория 'Электроника' не найдена");
+        }
+
+        connection.Close();
+
+    }
+
+
+    // 4) CALL add_product
+
+    static void Call_add_product_procedure(string connectionString)
+    {
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        using var transaction = connection.BeginTransaction();
+
+        try
+        {
+            var sw = Stopwatch.StartNew();
+
+            // получаю ID категории "Смартфоны"
+            int smartphonesId = 0;
+
+            var qwery = @"SELECT id FROM Categories_666 WHERE name = 'Смартфоны';";
+
+            using var cmd = new NpgsqlCommand(qwery, connection, transaction);
+            var result = cmd.ExecuteScalar();
+            if (result != null && result != DBNull.Value)
+            {
+                smartphonesId = Convert.ToInt32(result);
+            }
+
+
+            if (smartphonesId > 0)
+            {
+                var qwerrrrry = @"CALL add_product(@sku, @name, @description, @category_id, @unit_price, @weight, @dimensions);";
+
+                using var command = new NpgsqlCommand(qwerrrrry, connection, transaction);
+
+                // добавляю несколько товаров
+                string[,] products = {
+                    { "SM-X100", "Смартфон X100", "Флагманский смартфон с AMOLED экраном", "69999,99", "0,185", "160x75x8mm" },
+                    { "SM-Y200", "Смартфон Y200", "Бюджетный смартфон", "29999,99", "0,165", "155x70x9mm" },
+                    { "NB-Z500", "Ноутбук Z500", "Игровой ноутбук", "129999,99", "2,3", "360x250x25mm" },
+                    { "TV-LED55", "Телевизор LED55", "Телевизор 55 дюймов", "89999,99", "12,5", "1230x710x90mm" }
+                };
+
+                for (int i = 0; i < products.GetLength(0); i++)
+                {
+                    command.Parameters.Clear();
+                    command.Parameters.AddWithValue("@sku", products[i, 0]);
+                    command.Parameters.AddWithValue("@name", products[i, 1]);
+                    command.Parameters.AddWithValue("@description", products[i, 2]);
+                    command.Parameters.AddWithValue("@category_id", smartphonesId); // Все в категорию "Смартфоны"
+                    command.Parameters.AddWithValue("@unit_price", decimal.Parse(products[i, 3]));
+                    command.Parameters.AddWithValue("@weight", decimal.Parse(products[i, 4]));
+                    command.Parameters.AddWithValue("@dimensions", products[i, 5]);
+
+                    command.ExecuteNonQuery();
+                }
+            
+            transaction.Commit();
+            sw.Stop();
+
+            Console.WriteLine($"Добавлены товары");
+            Console.WriteLine($"Время выполнения: {sw.ElapsedMilliseconds} мс");
+            }
+            else
+            {
+                Console.WriteLine("Категория 'Смартфоны' не найдена");
+            }
+        }
+        catch (Exception ex)
+        {
+            transaction.Rollback();
+            Console.WriteLine($"Ошибка при добавлении товаров: {ex.Message}");
+        }
+        
+        connection.Close();
+        
+    }
+
+
+    // 5) CALL update_product_price
+
+    static void Call_update_product_price_procedure(string connectionString)
+    {
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        try
+        {
+            var sw = Stopwatch.StartNew();
+
+            // получаю ID товара по SKU
+            int productId = 0;
+
+            var qwery = @"SELECT id FROM Products_666 WHERE sku = 'SM-X100';";
+
+            using var cmd = new NpgsqlCommand(qwery, connection);
+            var result = cmd.ExecuteScalar();
+            if (result != null && result != DBNull.Value)
+            {
+                productId = Convert.ToInt32(result);
+            }            
+
+            if (productId > 0)
+            {
+                var qwerrrrry = @"CALL update_product_price(@id, @new_price);";
+
+                using var command = new NpgsqlCommand(qwerrrrry, connection);
+                
+                command.Parameters.AddWithValue("@id", productId);
+                command.Parameters.AddWithValue("@new_price", 64999.99m);
+                command.ExecuteNonQuery();
+
+                sw.Stop();
+                Console.WriteLine($"Цена товара обновлена с 69999.99 на 64999.99");
+                Console.WriteLine($"Время выполнения: {sw.ElapsedMilliseconds} мс");
+                
+            }
+            else
+            {
+                Console.WriteLine("Товар 'SM-X100' не найден");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Ошибка при обновлении цены: {ex.Message}");
+        }
+        
+        connection.Close();       
+
+    }
+
+
+    // 6) CALL create_warehouse
+
+    static void Call_create_warehouse_procedure(string connectionString)
+    {
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        using var transaction = connection.BeginTransaction();
+
+        try
+        {
+            var sw = Stopwatch.StartNew();
+            int createdCount = 0;
+
+            var qwery = @"CALL create_warehouse(@code, @name, @address);";
+
+            using var command = new NpgsqlCommand(qwery, connection, transaction);
+
+            // создаю несколько складов
+            string[,] warehouses = {
+                { "WH-MSK-01", "Склад Москва Центральный", "Москва, ул. Тверская, д. 1" },
+                { "WH-SPB-01", "Склад Санкт-Петербург Северный", "Санкт-Петербург, Невский пр., д. 10" },
+                { "WH-EKB-01", "Склад Екатеринбург Уральский", "Екатеринбург, ул. Ленина, д. 25" }
+            };
+
+            for (int i = 0; i < warehouses.GetLength(0); i++)
+            {
+                try
+                {
+                        command.Parameters.Clear();
+                        command.Parameters.AddWithValue("@code", warehouses[i, 0]);
+                        command.Parameters.AddWithValue("@name", warehouses[i, 1]);
+                        command.Parameters.AddWithValue("@address", warehouses[i, 2]);
+
+                        command.ExecuteNonQuery();
+                        createdCount++;
+                        Console.WriteLine($"Создан склад: {warehouses[i, 1]}");
+                }
+                catch (PostgresException ex) when (ex.SqlState == "23505")
+                {
+                        Console.WriteLine($"Склад с кодом '{warehouses[i, 0]}' уже существует (пропускаем)");
+                }
+            }
+            
+
+            transaction.Commit();
+            sw.Stop();
+
+            Console.WriteLine($"\nИтог: создано {createdCount} складов");
+            Console.WriteLine($"Время выполнения: {sw.ElapsedMilliseconds} мс");
+        }
+        catch (Exception ex)
+        {
+            transaction.Rollback();
+            Console.WriteLine($" Ошибка при создании складов: {ex.Message}");
+        }
+        
+        connection.Close();
+
+    }
+
+
+    // 7) CALL add_warehouse_stock
+
+    static void Call_add_warehouse_stock_procedure(string connectionString)
+    {
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        using var transaction = connection.BeginTransaction();
+
+        try
+        {
+            var sw = Stopwatch.StartNew();
+
+            var qwery = @"CALL add_warehouse_stock(@warehouse_code, @sku, @quantity, @reserved_quantity);";
+
+            using var command = new NpgsqlCommand(qwery,connection,transaction);
+            
+            command.Parameters.Add("@warehouse_code", NpgsqlTypes.NpgsqlDbType.Varchar);
+            command.Parameters.Add("@sku", NpgsqlTypes.NpgsqlDbType.Varchar);
+            command.Parameters.Add("@quantity", NpgsqlTypes.NpgsqlDbType.Integer);
+            command.Parameters.Add("@reserved_quantity", NpgsqlTypes.NpgsqlDbType.Integer);
+
+            // добавляю остатки на разные склады
+            // склад WH-MSK-01
+            command.Parameters["@warehouse_code"].Value = "WH-MSK-01";
+            command.Parameters["@sku"].Value = "SM-X100";
+            command.Parameters["@quantity"].Value = 50;
+            command.Parameters["@reserved_quantity"].Value = 5;
+            command.ExecuteNonQuery();
+
+            command.Parameters["@sku"].Value = "SM-Y200";
+            command.Parameters["@quantity"].Value = 100;
+            command.Parameters["@reserved_quantity"].Value = 10;
+            command.ExecuteNonQuery();
+
+            // склад WH-SPB-01
+            command.Parameters["@warehouse_code"].Value = "WH-SPB-01";
+            command.Parameters["@sku"].Value = "SM-X100";
+            command.Parameters["@quantity"].Value = 30;
+            command.Parameters["@reserved_quantity"].Value = 3;
+            command.ExecuteNonQuery();
+
+            command.Parameters["@sku"].Value = "NB-Z500";
+            command.Parameters["@quantity"].Value = 20;
+            command.Parameters["@reserved_quantity"].Value = 2;
+            command.ExecuteNonQuery();
+            
+            transaction.Commit();
+            sw.Stop();
+
+            Console.WriteLine($"Добавлены остатки товаров на склады");
+            Console.WriteLine($"Время выполнения: {sw.ElapsedMilliseconds} мс");
+        }
+        catch (Exception ex)
+        {
+            transaction.Rollback();
+            Console.WriteLine($"Ошибка при добавлении остатков: {ex.Message}");
+        }
+        
+        connection.Close();        
+    }
+
+
+    // 8) CALL update_warehouse_stock
+
+    static void Call_update_warehouse_stock_procedure(string connectionString)
+    {
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        try
+        {
+            var sw = Stopwatch.StartNew();
+
+            var qwery = @"CALL update_warehouse_stock(@warehouse_code, @sku, @quantity, @reserved_quantity);";
+
+            using var command = new NpgsqlCommand(qwery, connection);
+            
+            command.Parameters.AddWithValue("@warehouse_code", "WH-MSK-01");
+            command.Parameters.AddWithValue("@sku", "SM-X100");
+            command.Parameters.AddWithValue("@quantity", 45); // Уменьшаем количество
+            command.Parameters.AddWithValue("@reserved_quantity", 8); // Увеличиваем резерв
+            command.ExecuteNonQuery();
+            
+            sw.Stop();
+
+            Console.WriteLine($"Остатки товара SM-X100 на складе WH-MSK-01 обновлены");
+            Console.WriteLine($"Время выполнения: {sw.ElapsedMilliseconds} мс");
+        }
+        catch (PostgresException ex) when (ex.SqlState == "P0001") // RAISE EXCEPTION из процедуры
+        {
+            Console.WriteLine($"Ошибка: {ex.MessageText}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Ошибка при обновлении остатков: {ex.Message}");
+        }
+        
+        connection.Close();        
+    }
+
+
+    
+
+    // 9) CALL get_warehouse_by_id
+
+    static void Call_get_warehouse_by_id_function(string connectionString)
+    {
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        try
+        {
+            var sw = Stopwatch.StartNew();
+
+            // получаю ID склада WH-MSK-01
+            int mskWarehouseId = 0;
+
+            var qwery = @"SELECT id FROM Warehouses_666 WHERE code = 'WH-MSK-01';";
+
+            using var cmd = new NpgsqlCommand(qwery,connection);
+            
+            var result = cmd.ExecuteScalar();
+            if (result != null && result != DBNull.Value)
+            mskWarehouseId = Convert.ToInt32(result);
+            
+            if (mskWarehouseId > 0)
+            {
+                var qwerrrry = @"SELECT * FROM get_warehouse_by_id(@id);";
+
+                using var command = new NpgsqlCommand(qwerrrry, connection);
+                
+                command.Parameters.AddWithValue("@id", mskWarehouseId);
+
+                using var reader = command.ExecuteReader();                
+                if (reader.Read())
+                {
+                    Console.WriteLine($"Найден склад: {reader["code"]} - {reader["name"]}");
+                }      
+                
+            }
+            else
+            {
+                Console.WriteLine("Склад WH-MSK-01 не найден");
+            }
+
+            sw.Stop();
+            Console.WriteLine($"Время выполнения: {sw.ElapsedMilliseconds} мс");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Ошибка при тестировании функции: {ex.Message}");
+        }
+        
+        connection.Close();
+    }
+
+
+
+
+    // 10) CALL get_products_info
+
+    static void Call_get_products_info_function(string connectionString)
+    {
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        try
+        {
+            var sw = Stopwatch.StartNew();
+
+            var qwery = @"SELECT * FROM get_products_info();";
+
+            using var command = new NpgsqlCommand(qwery,connection);
+
+            using var reader = command.ExecuteReader();
+            
+            int count = 0;
+            while (reader.Read())
+            {
+                count++;
+                if (count == 1) // вывожу информацию только о первом товаре для краткости
+                {
+                    Console.WriteLine($"Первый товар в списке: {reader["name"]} (SKU: {reader["sku"]}, Цена: {reader["unit_price"]})");
+                }
+            }
+            Console.WriteLine($"Всего товаров в системе: {count}");                     
+
+            sw.Stop();
+            Console.WriteLine($"Время выполнения: {sw.ElapsedMilliseconds} мс");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Ошибка при тестировании функции: {ex.Message}");
+        }
+        
+        connection.Close();
+
+    }
+
+
+
+
+
+    // 11) CALL get_inventory_report_formatted
+
+    static void Call_get_inventory_report_formatted_function(string connectionString)
+    {
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        try
+        {
+            var sw = Stopwatch.StartNew();
+
+            var query = @"SELECT get_inventory_report_formatted();";
+
+            using var command = new NpgsqlCommand(query, connection);
+
+            var result = command.ExecuteScalar();
+
+            if (result != null && result != DBNull.Value)
+            {
+                string report = result.ToString();
+                sw.Stop();
+
+                Console.WriteLine("=== ФОРМАТИРОВАННЫЙ ОТЧЕТ ПО СКЛАДСКИМ ОСТАТКАМ (МОЙ ВАРИАНТ) ===");
+                Console.WriteLine(report);
+                Console.WriteLine("=== КОНЕЦ ФОРМАТИРОВАННОГО ОТЧЕТА (МОЙ ВАРИАНТ) ===");
+                Console.WriteLine($"Время выполнения: {sw.ElapsedMilliseconds} мс");
+            }
+            else
+            {
+                sw.Stop();
+                Console.WriteLine("Отчет не сгенерирован (пустой результат)");
+                Console.WriteLine($"Время выполнения: {sw.ElapsedMilliseconds} мс");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Ошибка при тестировании функции: {ex.Message}");
+        }
+
+        connection.Close();
+    }
+
+
+
+
+    // 12) CALL get_inventory_report
+
+    static void Call_get_inventory_report_function(string connectionString)
+    {
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+
+        try
+        {
+            var sw = Stopwatch.StartNew();
+
+            var query = @"SELECT * FROM get_inventory_report();";
+
+            using var command = new NpgsqlCommand(query, connection);
+
+            using var reader = command.ExecuteReader();
+
+            if (reader.HasRows)
+            {
+                Console.WriteLine("=== ТАБЛИЧНЫЙ ОТЧЕТ ПО СКЛАДСКИМ ОСТАТКАМ (вариант Ильгама) ===");
+                Console.WriteLine("--------------------------------------------------------------------------------------------------------------------");
+                Console.WriteLine("№ | Товар | Артикул | Категория | Склад | Остаток | Резерв | Доступно | Цена | Стоимость");
+                Console.WriteLine("--------------------------------------------------------------------------------------------------------------------");
+
+                int count = 0;
+                while (reader.Read())
+                {
+                    count++;
+
+                    // читаю значения с проверкой на DBNull
+                    // поле номер поменяла на тип BIGINT (чтобы формировался отчет)
+                    long номер = reader["номер"] != DBNull.Value ? Convert.ToInt64(reader["номер"]) : 0;
+                    string товар = reader["товар"] != DBNull.Value ? reader["товар"].ToString() : "";
+                    string артикул = reader["артикул"] != DBNull.Value ? reader["артикул"].ToString() : "";
+                    string категория = reader["категория"] != DBNull.Value ? reader["категория"].ToString() : "";
+                    string склад = reader["склад"] != DBNull.Value ? reader["склад"].ToString() : "";
+                    int остаток = reader["остаток"] != DBNull.Value ? Convert.ToInt32(reader["остаток"]) : 0;
+                    int резерв = reader["резерв"] != DBNull.Value ? Convert.ToInt32(reader["резерв"]) : 0;
+                    int доступно = reader["доступно"] != DBNull.Value ? Convert.ToInt32(reader["доступно"]) : 0;
+
+                    // для десятичных значений
+                    decimal цена = 0;
+                    if (reader["цена"] != DBNull.Value)
+                    {
+                        decimal.TryParse(reader["цена"].ToString(), out цена);
+                    }
+
+                    decimal стоимость = 0;
+                    if (reader["стоимость"] != DBNull.Value)
+                    {
+                        decimal.TryParse(reader["стоимость"].ToString(), out стоимость);
+                    }
+
+                    // форматирую вывод чтобы лучше читалось
+                    string товарФорм = товар.Length > 20 ? товар.Substring(0, 17) + "..." : товар;
+                    string категорияФорм = категория.Length > 15 ? категория.Substring(0, 12) + "..." : категория;
+
+                    Console.WriteLine($"{номер,-3} | {товарФорм,-20} | {артикул,-9} | {категорияФорм,-15} | {склад,-10} | {остаток,-7} | {резерв,-6} | {доступно,-8} | {цена:N2,-10} | {стоимость:N2,-10}");
+                }
+
+                reader.Close();
+                sw.Stop();
+
+                Console.WriteLine("--------------------------------------------------------------------------------------------------------------------");
+                Console.WriteLine($"Всего позиций в отчете: {count}");
+                Console.WriteLine($"Время выполнения: {sw.ElapsedMilliseconds} мс");
+                Console.WriteLine("=== КОНЕЦ ТАБЛИЧНОГО ОТЧЕТА (вариант Ильгама) ===");
+            }
+            else
+            {
+                reader.Close();
+                sw.Stop();
+                Console.WriteLine("Отчет не сгенерирован (нет данных)");
+                Console.WriteLine($"Время выполнения: {sw.ElapsedMilliseconds} мс");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Ошибка при тестировании функции: {ex.Message}");
+        }
+
+        connection.Close();
+    }
+
+
+
+}
+
+

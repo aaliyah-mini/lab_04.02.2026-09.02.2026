@@ -1,0 +1,391 @@
+// 1. Процедуры для таблицы Categories_666
+
+// 1.1 процедура создании категории create_category
+
+        CREATE OR REPLACE PROCEDURE create_category(
+            p_name VARCHAR,
+            p_parent_id INTEGER DEFAULT NULL
+        )
+        LANGUAGE plpgsql
+        AS $$
+        BEGIN
+            INSERT INTO Categories_666 (name, parent_id)
+            VALUES (p_name, p_parent_id)
+            ON CONFLICT (name) DO NOTHING;
+        END;
+        $$;
+
+
+// 1.2 процедура редактирования наименования категории update_category_name
+
+        CREATE OR REPLACE PROCEDURE update_category_name(
+            p_id INTEGER,
+            p_new_name VARCHAR
+        )
+        LANGUAGE plpgsql
+        AS $$
+        BEGIN
+            UPDATE Categories_666
+            SET name = p_new_name
+            WHERE id = p_id;
+            
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'Категория с ID % не найдена', p_id;
+            END IF;
+        END;
+        $$;
+
+
+// 2. Процедуры для таблицы Products_666
+
+// 2.1 процедура добавления нового товара add_product
+
+        CREATE OR REPLACE PROCEDURE add_product(
+            p_sku VARCHAR,
+            p_name VARCHAR,
+            p_description TEXT,
+            p_category_id INTEGER,
+            p_unit_price DECIMAL,
+            p_weight DECIMAL,
+            p_dimensions VARCHAR
+        )
+        LANGUAGE plpgsql
+        AS $$
+        DECLARE
+            v_category_name VARCHAR;
+        BEGIN
+            -- Если категория существует, получаем её имя
+            SELECT name INTO v_category_name
+            FROM Categories_666
+            WHERE id = p_category_id;
+            
+            IF v_category_name IS NULL THEN
+                RAISE EXCEPTION 'Категория с ID % не существует', p_category_id;
+            END IF;
+            
+            INSERT INTO Products_666 (
+                sku, name, description, category_id, category_name,
+                unit_price, weight, dimensions
+            ) VALUES (
+                p_sku, p_name, p_description, p_category_id, v_category_name,
+                p_unit_price, p_weight, p_dimensions
+            )
+            ON CONFLICT (sku) DO UPDATE
+            SET name = EXCLUDED.name,
+                description = EXCLUDED.description,
+                category_id = EXCLUDED.category_id,
+                category_name = EXCLUDED.category_name,
+                unit_price = EXCLUDED.unit_price,
+                weight = EXCLUDED.weight,
+                dimensions = EXCLUDED.dimensions;
+        END;
+        $$;
+
+
+// 2.2 процедура обновления цены товара update_product_price
+
+        CREATE OR REPLACE PROCEDURE update_product_price(
+            p_id INTEGER,
+            p_new_price DECIMAL
+        )
+        LANGUAGE plpgsql
+        AS $$
+        BEGIN
+            UPDATE Products_666
+            SET unit_price = p_new_price
+            WHERE id = p_id;
+            
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'Товар с ID % не найден', p_id;
+            END IF;
+        END;
+        $$;
+
+
+// 3. Процедуры для таблицы Warehouses_666
+
+// 3.1 процедура создания склада create_warehouse
+
+        CREATE OR REPLACE PROCEDURE create_warehouse(
+            p_code VARCHAR,
+            p_name VARCHAR,
+            p_address TEXT
+        )
+        LANGUAGE plpgsql
+        AS $$
+        BEGIN
+            INSERT INTO Warehouses_666 (code, name, address)
+            VALUES (p_code, p_name, p_address)
+            ON CONFLICT (code) DO NOTHING;
+        END;
+        $$;
+
+
+// 4. Процедуры для таблицы Warehouse_stocks_666
+
+// 4.1 процедура добавления остатков товара на складе add_warehouse_stock
+
+        CREATE OR REPLACE PROCEDURE add_warehouse_stock(
+            p_warehouse_code VARCHAR,
+            p_sku VARCHAR,
+            p_quantity INTEGER,
+            p_reserved_quantity INTEGER DEFAULT 0
+        )
+        LANGUAGE plpgsql
+        AS $$
+        DECLARE
+            v_warehouse_id INTEGER;
+            v_product_id INTEGER;
+        BEGIN
+            -- Получаем ID склада по коду
+            SELECT id INTO v_warehouse_id
+            FROM Warehouses_666
+            WHERE code = p_warehouse_code;
+            
+            IF v_warehouse_id IS NULL THEN
+                -- Если склада нет — создаём с минимальным набором данных
+                INSERT INTO Warehouses_666 (code, name, is_active)
+                VALUES (p_warehouse_code, p_warehouse_code, TRUE)
+                RETURNING id INTO v_warehouse_id;
+            END IF;
+            
+            -- Получаем ID товара по SKU
+            SELECT id INTO v_product_id
+            FROM Products_666
+            WHERE sku = p_sku;
+            
+            IF v_product_id IS NULL THEN
+                -- Если товара нет — создаём (минимальные обязательные поля)
+                INSERT INTO Products_666 (sku, name, is_active)
+                VALUES (p_sku, p_sku, TRUE)
+                RETURNING id INTO v_product_id;
+            END IF;
+            
+            -- Добавляем/обновляем остаток на складе
+            INSERT INTO Warehouse_stocks_666 (warehouse_id, product_id, quantity, reserved_quantity, last_restocked)
+            VALUES (v_warehouse_id, v_product_id, p_quantity, p_reserved_quantity, CURRENT_TIMESTAMP)
+            ON CONFLICT (warehouse_id, product_id) DO UPDATE
+            SET quantity = EXCLUDED.quantity,
+                reserved_quantity = EXCLUDED.reserved_quantity,
+                last_restocked = CURRENT_TIMESTAMP;
+        END;
+        $$;
+
+
+// 4.2 процедура обновления остатков товара на складе update_warehouse_stock
+
+        CREATE OR REPLACE PROCEDURE update_warehouse_stock(
+            p_warehouse_code VARCHAR,
+            p_sku VARCHAR,
+            p_quantity INTEGER,
+            p_reserved_quantity INTEGER DEFAULT 0
+        )
+        LANGUAGE plpgsql
+        AS $$
+        DECLARE
+            v_warehouse_id INTEGER;
+            v_product_id INTEGER;
+        BEGIN
+            -- Получаем ID склада
+            SELECT id INTO v_warehouse_id
+            FROM Warehouses_666
+            WHERE code = p_warehouse_code;
+            
+            IF v_warehouse_id IS NULL THEN
+                RAISE EXCEPTION 'Склад с кодом % не найден', p_warehouse_code;
+            END IF;
+            
+            -- Получаем ID товара
+            SELECT id INTO v_product_id
+            FROM Products_666
+            WHERE sku = p_sku;
+            
+            IF v_product_id IS NULL THEN
+                RAISE EXCEPTION 'Товар с SKU % не найден', p_sku;
+            END IF;
+            
+            -- Обновляем остаток
+            UPDATE Warehouse_stocks_666
+            SET quantity = p_quantity,
+                reserved_quantity = p_reserved_quantity,
+                last_restocked = CURRENT_TIMESTAMP
+            WHERE warehouse_id = v_warehouse_id
+                AND product_id = v_product_id;
+            
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'Запись об остатках для товара % на складе % не найдена', p_sku, p_warehouse_code;
+            END IF;
+        END;
+        $$;
+
+
+// 5. Функции для таблицы Warehouses_666
+
+// 5.1 функция просмотра данных о складе по ID - get_warehouse_by_id
+
+        CREATE OR REPLACE FUNCTION get_warehouse_by_id(p_id INTEGER)
+        RETURNS TABLE (
+            id INTEGER,
+            code VARCHAR,
+            name VARCHAR,
+            address TEXT,
+            is_active BOOLEAN
+        ) AS $$
+        BEGIN
+            RETURN QUERY
+            SELECT w.id, w.code, w.name, w.address, w.is_active
+            FROM Warehouses_666 w
+            WHERE w.id = p_id;
+        END;
+        $$ LANGUAGE plpgsql;
+
+
+
+// 6. Функции для таблицы Products_666
+
+// 6.1 функция просмотра данных о товарах - get_products_info
+
+        CREATE OR REPLACE FUNCTION get_products_info()
+        RETURNS TABLE (
+            id INTEGER,
+            sku VARCHAR,
+            name VARCHAR,
+            description TEXT,
+            category_id INTEGER,
+            category_name VARCHAR,
+            unit_price DECIMAL,
+            weight DECIMAL,
+            dimensions VARCHAR,
+            is_active BOOLEAN,
+            created_at TIMESTAMP
+        ) AS $$
+        BEGIN
+            RETURN QUERY
+            SELECT
+                p.id,
+                p.sku,
+                p.name,
+                p.description,
+                p.category_id,
+                p.category_name,
+                p.unit_price,
+                p.weight,
+                p.dimensions,
+                p.is_active,
+                p.created_at
+            FROM Products_666 p
+            ORDER BY p.name;
+        END;
+        $$ LANGUAGE plpgsql;
+
+
+
+// 7. Функции для получения отчета - get_inventory_report_formatted - МОЙ ВАРИАНТ 
+
+        CREATE OR REPLACE FUNCTION get_inventory_report_formatted()
+        RETURNS TEXT AS $$
+        DECLARE
+            report TEXT := '';
+            row_data RECORD;
+            total_positions INTEGER := 0;
+            report_date TEXT;   -- при создании функции в pgAdmin нужно указать: current_date
+        BEGIN
+            -- Форматируем дату
+            report_date := TO_CHAR(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS');   -- при создании функции в pgAdmin нужно указать: current_date
+            
+            -- Заголовок
+            report := E'-= ОТЧЕТ ПО СКЛАДСКИМ ОСТАТКАМ =-\n' ||
+                      E'Дата генерации: ' || report_date || E'\n' ||   -- при создании функции в pgAdmin нужно указать: current_date
+                      E'===================================\n';
+            
+            -- Собираем данные
+            FOR row_data IN (
+                SELECT
+                    p.name AS товар,
+                    p.sku AS артикул,
+                    c.name AS категория,
+                    w.code AS склад,
+                    ws.quantity AS остаток,
+                    COALESCE(ws.reserved_quantity, 0) AS резерв,
+                    (ws.quantity - COALESCE(ws.reserved_quantity, 0)) AS доступно,
+                    p.unit_price AS цена,
+                    (ws.quantity * p.unit_price) AS стоимость
+                FROM Warehouse_stocks_666 ws
+                JOIN Products_666 p ON ws.product_id = p.id
+                JOIN Categories_666 c ON p.category_id = c.id
+                JOIN Warehouses_666 w ON ws.warehouse_id = w.id
+                WHERE p.is_active = TRUE
+                ORDER BY p.name, w.code
+            ) LOOP
+                report := report ||
+                    total_positions + 1 || E'.) ' || row_data.товар || E' (' || row_data.артикул || E')\n' ||
+                    E'   Категория: ' || row_data.категория || E'\n' ||
+                    E'   Склад: ' || row_data.склад || E'\n' ||
+                    E'   Остаток: ' || row_data.остаток || E' шт. (резерв: ' || row_data.резерв ||
+                    E' шт., доступно: ' || row_data.доступно || E' шт.)\n' ||
+                    E'   Цена: ' || TO_CHAR(row_data.цена, 'FM9999999990D00') || E' руб., ' ||
+                    E'Стоимость остатка: ' || TO_CHAR(row_data.стоимость, 'FM9999999990D00') || E' руб.\n' ||
+                    E'   ---\n';
+                total_positions := total_positions + 1;
+            END LOOP;
+            
+            -- Итого
+            report := report || E'Всего позиций в отчете: ' || total_positions;
+            
+            RETURN report;
+        END;
+        $$ LANGUAGE plpgsql;
+
+
+
+// Вариант Ильгама
+// функции для получения отчета - get_inventory_report
+
+        CREATE OR REPLACE FUNCTION get_inventory_report()
+        RETURNS TABLE (
+            номер BIGINT,   
+            товар VARCHAR,
+            артикул VARCHAR,
+            категория VARCHAR,
+            склад VARCHAR,
+            остаток INTEGER,
+            резерв INTEGER,
+            доступно INTEGER,
+            цена DECIMAL,
+            стоимость DECIMAL
+        ) AS $$
+        BEGIN
+            RETURN QUERY
+            SELECT
+                ROW_NUMBER() OVER (ORDER BY p.name, w.code) as номер,
+                p.name::VARCHAR as товар,
+                p.sku::VARCHAR as артикул,
+                c.name::VARCHAR as категория,
+                w.code::VARCHAR as склад,
+                ws.quantity::INTEGER as остаток,
+                COALESCE(ws.reserved_quantity, 0)::INTEGER as резерв,
+                (ws.quantity - COALESCE(ws.reserved_quantity, 0))::INTEGER as доступно,
+                p.unit_price::DECIMAL as цена,
+                (ws.quantity * p.unit_price)::DECIMAL as стоимость
+            FROM Warehouse_stocks_666 ws
+            JOIN Products_666 p ON ws.product_id = p.id
+            JOIN Categories_666 c ON p.category_id = c.id
+            JOIN Warehouses_666 w ON ws.warehouse_id = w.id
+            WHERE p.is_active = TRUE
+            ORDER BY p.name, w.code;
+        END;
+        $$ LANGUAGE plpgsql;
+
+
+
+
+
+
+
+
+
+
+
+
+
+

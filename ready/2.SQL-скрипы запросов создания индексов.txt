@@ -1,0 +1,27 @@
+индексы для Categories_666
+
+CREATE UNIQUE INDEX IF NOT EXISTS categories_name_unique_idx ON Categories_666(name);
+CREATE INDEX IF NOT EXISTS categories_parent_id_idx ON Categories_666(parent_id);
+
+
+индексы для Products_666
+
+CREATE UNIQUE INDEX IF NOT EXISTS products_sku_unique_idx ON Products_666(sku);
+CREATE INDEX IF NOT EXISTS products_category_id_idx ON Products_666(category_id);
+CREATE INDEX IF NOT EXISTS products_name_idx ON Products_666(name);
+CREATE INDEX IF NOT EXISTS products_is_active_idx ON Products_666(is_active);
+
+
+
+индексы для Warehouses_666
+
+CREATE UNIQUE INDEX IF NOT EXISTS warehouses_code_unique_idx ON Warehouses_666(code);
+
+
+
+индексы для Warehouse_stocks_666
+
+CREATE UNIQUE INDEX IF NOT EXISTS warehouse_stocks_warehouse_product_unique_idx ON Warehouse_stocks_666(warehouse_id, product_id);
+CREATE INDEX IF NOT EXISTS warehouse_stocks_product_id_idx ON Warehouse_stocks_666(product_id);
+CREATE INDEX IF NOT EXISTS warehouse_stocks_warehouse_id_idx ON Warehouse_stocks_666(warehouse_id);
+CREATE INDEX IF NOT EXISTS warehouse_stocks_quantity_idx ON Warehouse_stocks_666(quantity);
